@@ -12,6 +12,7 @@ class InstructionSession(models.Model):
     """One presenter URL. Ending instructions resets the page instead of deleting the row."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=200, blank=True, default='')
     base_url = models.TextField()
     files = models.JSONField()
     complete_url = models.TextField(blank=True, default='')
@@ -27,6 +28,8 @@ class InstructionSession(models.Model):
         ordering = ['-created_at']
 
     def __str__(self) -> str:
+        if self.name:
+            return self.name
         return str(self.id)
 
 

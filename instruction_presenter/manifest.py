@@ -285,7 +285,15 @@ def get_cached_manifest(session_id: str) -> InstructionManifest | None:
     return _manifest_from_session(session)
 
 
-def set_cached_manifest(session_id: str, manifest: InstructionManifest) -> None:
+def set_cached_manifest(
+    session_id: str,
+    manifest: InstructionManifest,
+    name: str | None = None,
+) -> None:
+    """Store the manifest. A name is written only when one is supplied.
+
+    Passing name=None leaves a name already stored on the session unchanged.
+    """
     from instruction_presenter.models import InstructionSession
 
     defaults = {
@@ -294,6 +302,8 @@ def set_cached_manifest(session_id: str, manifest: InstructionManifest) -> None:
         'complete_url': manifest.complete_url,
         'staff_complete_url': manifest.staff_complete_url,
     }
+    if name is not None:
+        defaults['name'] = name
     with transaction.atomic():
         session, created = InstructionSession.objects.get_or_create(
             pk=session_id,
@@ -326,7 +336,9 @@ def ensure_manifest(request: HttpRequest, session_id: str) -> InstructionManifes
         allow_default_subject_complete_when_complete_missing=False,
     )
     if m is not None:
-        set_cached_manifest(str(session_id), m)
+        raw_name = request.GET.get('name')
+        name = raw_name.strip()[:200] if raw_name is not None else None
+        set_cached_manifest(str(session_id), m, name=name)
         return m
     return get_cached_manifest(str(session_id))
 

@@ -66,6 +66,7 @@ def index_rows() -> list[dict]:
         rows.append(
             {
                 'session_id': session_id,
+                'name': session.name,
                 'registered_at': registered_at,
                 'created_label': format_timestamp(registered_at),
                 'current_page': page,

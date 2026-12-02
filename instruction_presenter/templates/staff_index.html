@@ -65,7 +65,7 @@
             <div class="card-body">
                 {% if created_session %}
                 <div class="alert alert-success" role="status">
-                    <p class="mb-2"><strong>Session created.</strong> Share the presenter link to open the controller directly. Replace <code>{player_key}</code> in the subject link, or share the subject join link so each visit gets its own player key.</p>
+                    <p class="mb-2"><strong>Session created: {{ created_session.name }}.</strong> Share the presenter link to open the controller directly. Replace <code>{player_key}</code> in the subject link, or share the subject join link so each visit gets its own player key.</p>
                     <div class="mb-2">
                         <div class="form-label">Presenter</div>
                         <div class="input-group">
@@ -98,6 +98,10 @@
                     <form method="post" class="row g-3 mb-4">
                         {% csrf_token %}
                         <div class="col-12">
+                            <label class="form-label" for="name">Session name</label>
+                            <input class="form-control" id="name" name="name" required maxlength="200" value="{{ form_data.name }}">
+                        </div>
+                        <div class="col-12">
                             <label class="form-label" for="base_url">File base URL</label>
                             <input class="form-control" id="base_url" name="base_url" required value="{{ form_data.base_url }}">
                         </div>
@@ -129,6 +133,7 @@
                         <caption style="caption-side:top;text-align:center;">Sessions</caption>
                         <thead>
                             <tr>
+                                <th scope="col" class="table_header">Name</th>
                                 <th scope="col" class="table_header">Session</th>
                                 <th scope="col" class="text-center table_header">Page</th>
                                 <th scope="col" class="text-center table_header">Subjects</th>
@@ -139,6 +144,7 @@
                         <tbody>
                             {% for session in sessions %}
                             <tr{% if created_session and session.session_id == created_session.session_id %} class="table-success"{% endif %}>
+                                <td>{% if session.name %}{{ session.name }}{% else %}—{% endif %}</td>
                                 <td>
                                     <a href="{{ session.presenter_url }}" target="_blank" rel="noopener"><code>{{ session.session_id }}</code></a>
                                     <div class="small text-muted text-break">{{ session.base_url }}</div>
@@ -169,7 +175,7 @@
                             </tr>
                             {% empty %}
                             <tr>
-                                <td colspan="5" class="text-muted text-center">No sessions yet. Create one above, or open a presenter link with its usual parameters.</td>
+                                <td colspan="6" class="text-muted text-center">No sessions yet. Create one above, or open a presenter link with its usual parameters.</td>
                             </tr>
                             {% endfor %}
                         </tbody>

@@ -215,6 +215,7 @@ def _index_context(request, *, form_data, form_error, created_id):
 def staff_index(request):
     """Signed-in list of instruction sessions, and a form to start one."""
     form_data = {
+        'name': '',
         'base_url': '',
         'page_count': '',
         'files': '',
@@ -226,6 +227,7 @@ def staff_index(request):
 
     if request.method == 'POST':
         form_data = {
+            'name': (request.POST.get('name') or '').strip(),
             'base_url': (request.POST.get('base_url') or '').strip(),
             'page_count': (request.POST.get('page_count') or '').strip(),
             'files': request.POST.get('files') or '',
@@ -234,7 +236,11 @@ def staff_index(request):
         }
         listed_files = _parse_file_list(form_data['files'])
         page_count = _parse_positive_int(form_data['page_count'])
-        if not form_data['base_url'] or (not listed_files and page_count is None):
+        if not form_data['name']:
+            form_error = 'Provide a session name.'
+        elif len(form_data['name']) > 200:
+            form_error = 'Session name must be 200 characters or fewer.'
+        elif not form_data['base_url'] or (not listed_files and page_count is None):
             form_error = (
                 'Provide a base URL and a positive page count, or list file paths.'
             )
@@ -260,7 +266,7 @@ def staff_index(request):
                 )
             else:
                 session_id = uuid4()
-                set_cached_manifest(str(session_id), manifest)
+                set_cached_manifest(str(session_id), manifest, name=form_data['name'])
                 index_path = reverse('instruction_presenter:staff_index')
                 return HttpResponseRedirect(f'{index_path}?created={session_id}')
 
