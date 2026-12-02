@@ -14,6 +14,8 @@
     <p id="video-autoplay-note" class="alert alert-info" role="note"{% if not status.has_video %} hidden{% endif %}>Launch clients using Chrome with flag <code>--autoplay-policy=no-user-gesture-required</code></p>
 
     <dl class="row">
+        <dt class="col-sm-3">Session name</dt>
+        <dd class="col-sm-9" id="session-name">{{ status.name|default:"—" }}</dd>
         <dt class="col-sm-3">Session</dt>
         <dd class="col-sm-9"><code id="session-id">{{ status.session_id }}</code></dd>
         <dt class="col-sm-3">Page</dt>
@@ -23,7 +25,9 @@
         <dt class="col-sm-3">Base URL</dt>
         <dd class="col-sm-9 text-break" id="base-url">{{ status.base_url }}</dd>
         <dt class="col-sm-3">Subject join URL</dt>
-        <dd class="col-sm-9 text-break">{{ request.scheme }}://{{ request.get_host }}{{ status.subject_join_path }}</dd>
+        <dd class="col-sm-9 text-break">
+            <button type="button" class="btn btn-link p-0 align-baseline text-break text-start" style="font-size: inherit;" id="subject-join-url" data-bs-toggle="tooltip" data-bs-placement="top" title="Click to copy" data-copy="{{ request.scheme }}://{{ request.get_host }}{{ status.subject_join_path }}">{{ request.scheme }}://{{ request.get_host }}{{ status.subject_join_path }}</button>
+        </dd>
         <dt class="col-sm-3">Subject completion URL</dt>
         <dd class="col-sm-9 text-break" id="complete-url">{{ status.complete_url|default:"—" }}</dd>
         <dt class="col-sm-3">Staff completion URL</dt>
@@ -97,6 +101,7 @@
     }
 
     function renderSnapshot(data) {
+        document.getElementById("session-name").textContent = textOrDash(data.name);
         document.getElementById("current-page").textContent = data.current_page;
         document.getElementById("total-pages").textContent = data.total_pages;
         document.getElementById("current-file").textContent = data.current_file;
@@ -191,6 +196,21 @@
     }
 
     connectStatusSocket();
+
+    const joinUrlButton = document.getElementById("subject-join-url");
+    const joinUrlTooltip = new bootstrap.Tooltip(joinUrlButton);
+    joinUrlButton.addEventListener("click", async function() {
+        const value = joinUrlButton.dataset.copy || "";
+        try {
+            await navigator.clipboard.writeText(value);
+            joinUrlTooltip.setContent({ ".tooltip-inner": "Copied" });
+            setTimeout(function() {
+                joinUrlTooltip.setContent({ ".tooltip-inner": "Click to copy" });
+            }, 1200);
+        } catch (err) {
+            console.error("Copy failed", err);
+        }
+    });
 
     document.getElementById("reset-btn").addEventListener("click", function() {
         if (socket && socket.readyState === WebSocket.OPEN) {

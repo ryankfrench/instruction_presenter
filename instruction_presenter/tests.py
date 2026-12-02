@@ -96,8 +96,11 @@ class StaffIndexTests(TestCase):
         )
         self.assertEqual(status.status_code, 200)
         self.assertContains(status, 'Session status')
+        self.assertContains(status, 'Session name')
+        self.assertContains(status, 'Morning deck')
         self.assertContains(status, 'page001.pdf')
         self.assertContains(status, 'Subject join URL')
+        self.assertContains(status, 'Click to copy')
         self.assertContains(status, f'/instructions/{created}/subject/?')
 
     def test_rejects_disallowed_completion_url(self):

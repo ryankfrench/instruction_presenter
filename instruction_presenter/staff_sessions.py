@@ -86,6 +86,15 @@ def index_rows() -> list[dict]:
     return rows
 
 
+def _session_name(session_id: str) -> str:
+    from instruction_presenter.models import InstructionSession
+
+    try:
+        return InstructionSession.objects.values_list('name', flat=True).get(pk=session_id)
+    except InstructionSession.DoesNotExist:
+        return ''
+
+
 def build_status_payload(session_id: str) -> dict | None:
     manifest = get_cached_manifest(session_id)
     if manifest is None or manifest.total_pages == 0:
@@ -110,6 +119,7 @@ def build_status_payload(session_id: str) -> dict | None:
     current_file = manifest.files[page - 1]
     return {
         'session_id': session_id,
+        'name': _session_name(session_id),
         'current_page': page,
         'total_pages': manifest.total_pages,
         'current_file': current_file,
