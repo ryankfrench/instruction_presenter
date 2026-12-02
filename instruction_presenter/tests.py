@@ -16,7 +16,7 @@ from instruction_presenter.manifest import (
     get_cached_manifest,
     set_cached_manifest,
 )
-from instruction_presenter.models import LoginAttempt
+from instruction_presenter.models import InstructionSession, LoginAttempt
 from instruction_presenter.routing import websocket_urlpatterns
 from instruction_presenter.session_state import (
     PLAY_LEAD_SECONDS,
@@ -64,6 +64,7 @@ class StaffIndexTests(TestCase):
         response = self.client.post(
             reverse('instruction_presenter:staff_index'),
             {
+                'name': 'Morning deck',
                 'base_url': 'https://localhost/static/deck/',
                 'page_count': '2',
                 'complete_url': 'https://localhost/done',
@@ -73,7 +74,9 @@ class StaffIndexTests(TestCase):
         self.assertEqual(response.status_code, 302)
         created = parse_qs(urlsplit(response.url).query)['created'][0]
         follow = self.client.get(response.url)
-        self.assertContains(follow, 'Session created')
+        self.assertContains(follow, 'Session created: Morning deck.')
+        self.assertContains(follow, 'Morning deck')
+        self.assertEqual(InstructionSession.objects.get(pk=created).name, 'Morning deck')
         stored = get_cached_manifest(created)
         self.assertIsNotNone(stored)
         self.assertEqual(stored.files, ('page001.pdf', 'page002.pdf'))
@@ -102,6 +105,7 @@ class StaffIndexTests(TestCase):
         response = self.client.post(
             reverse('instruction_presenter:staff_index'),
             {
+                'name': 'Bad completion',
                 'base_url': 'https://localhost/static/deck/',
                 'page_count': '1',
                 'complete_url': 'https://evil.example/phish',
@@ -233,6 +237,7 @@ class StaffIndexTests(TestCase):
         rows = index_rows()
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]['session_id'], str(session_id))
+        self.assertEqual(rows[0]['name'], '')
         self.assertEqual(
             rows[0]['presenter_path'],
             reverse('instruction_presenter:staff_home', args=[session_id]),
@@ -240,11 +245,39 @@ class StaffIndexTests(TestCase):
         stored = get_cached_manifest(str(session_id))
         self.assertEqual(stored.files, ('page001.pdf', 'page002.pdf'))
 
+        named = self.client.get(
+            reverse('instruction_presenter:staff_home', args=[session_id]),
+            {
+                'base_url': 'https://localhost/static/deck/',
+                'f': ['page001.pdf', 'page002.pdf'],
+                'name': '  Linked deck  ',
+            },
+        )
+        self.assertEqual(named.status_code, 200)
+        self.assertEqual(
+            InstructionSession.objects.get(pk=session_id).name,
+            'Linked deck',
+        )
+
+        again = self.client.get(
+            reverse('instruction_presenter:staff_home', args=[session_id]),
+            {
+                'base_url': 'https://localhost/static/deck/',
+                'f': ['page001.pdf', 'page002.pdf'],
+            },
+        )
+        self.assertEqual(again.status_code, 200)
+        self.assertEqual(
+            InstructionSession.objects.get(pk=session_id).name,
+            'Linked deck',
+        )
+
     def test_create_session_from_file_list(self):
         self.client.login(username='staffer', password='secret-pass')
         response = self.client.post(
             reverse('instruction_presenter:staff_index'),
             {
+                'name': 'Intro clip',
                 'base_url': 'https://localhost/static/deck/',
                 'page_count': '',
                 'files': 'intro.mp4\npage002.pdf',
@@ -256,12 +289,28 @@ class StaffIndexTests(TestCase):
         created = parse_qs(urlsplit(response.url).query)['created'][0]
         stored = get_cached_manifest(created)
         self.assertEqual(stored.files, ('intro.mp4', 'page002.pdf'))
+        self.assertEqual(InstructionSession.objects.get(pk=created).name, 'Intro clip')
+
+    def test_create_session_requires_name(self):
+        self.client.login(username='staffer', password='secret-pass')
+        response = self.client.post(
+            reverse('instruction_presenter:staff_index'),
+            {
+                'name': '   ',
+                'base_url': 'https://localhost/static/deck/',
+                'page_count': '1',
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Provide a session name.')
+        self.assertEqual(index_rows(), [])
 
     def test_create_session_rejects_unsupported_file(self):
         self.client.login(username='staffer', password='secret-pass')
         response = self.client.post(
             reverse('instruction_presenter:staff_index'),
             {
+                'name': 'Bad file',
                 'base_url': 'https://localhost/static/deck/',
                 'page_count': '',
                 'files': 'notes.txt',
