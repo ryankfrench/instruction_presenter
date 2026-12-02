@@ -11,7 +11,7 @@
         <a href="{% url 'instruction_presenter:staff_index' %}">All sessions</a>
     </div>
 
-    <p id="video-autoplay-note" class="alert alert-info" role="note"{% if not status.has_video %} hidden{% endif %}>Using Firefox with autoplay with sound enabled is the only way to control video playback sound without permission.</p>
+    <p id="video-autoplay-note" class="alert alert-info" role="note"{% if not status.has_video %} hidden{% endif %}>Launch clients using Chrome with flag <code>--autoplay-policy=no-user-gesture-required</code></p>
 
     <dl class="row">
         <dt class="col-sm-3">Session</dt>
