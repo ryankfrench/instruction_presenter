@@ -1,5 +1,5 @@
 from urllib.parse import urlencode
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseBadRequest, HttpResponseRedirect, QueryDict
@@ -197,6 +197,7 @@ def _index_context(request, *, form_data, form_error, created_id):
             'presenter_url': _absolute(request, row['presenter_path']),
             'status_url': _absolute(request, row['status_path']),
             'subject_pattern_url': _absolute(request, row['subject_pattern_path']),
+            'subject_id_pattern_url': _absolute(request, row['subject_id_pattern_path']),
             'subject_join_url': _absolute(request, row['subject_join_path']),
         }
         sessions.append(session)
@@ -391,6 +392,46 @@ def subject_join(request, session_id):
     path = reverse(
         'instruction_presenter:subject_home',
         args=[sid, uuid4()],
+    )
+    if overlay:
+        path = f'{path}?{urlencode([("complete_url", overlay)])}'
+    return HttpResponseRedirect(path)
+
+
+def player_key_for_subject_id(session_id, subject_id: int) -> UUID:
+    """Stable player key for a 1-based subject id (index + 1)."""
+    return uuid5(UUID(str(session_id)), f'subject:{subject_id}')
+
+
+def subject_by_id(request, session_id, subject_id):
+    """Open the same player every time this subject id is used."""
+    if subject_id < 1:
+        return HttpResponseBadRequest(
+            'Subject id must be a positive integer (index + 1).'
+        )
+    sid = str(session_id)
+    if set(request.GET.keys()) - {'complete_url'}:
+        return HttpResponseBadRequest(
+            'Subject links only accept complete_url. '
+            'Open staff first so the instruction session is cached.'
+        )
+
+    overlay = (request.GET.get('complete_url') or '').strip()
+    if overlay and not subject_completion_overlay_allowed(overlay):
+        return HttpResponseBadRequest(
+            'Invalid complete_url (must use an allowed host for redirects).'
+        )
+
+    manifest = get_cached_manifest(sid)
+    if not manifest or manifest.total_pages == 0:
+        return HttpResponseBadRequest(
+            'Unknown or expired instruction session. '
+            'Staff must open the manifest first so this session is cached.'
+        )
+
+    path = reverse(
+        'instruction_presenter:subject_home',
+        args=[sid, player_key_for_subject_id(sid, subject_id)],
     )
     if overlay:
         path = f'{path}?{urlencode([("complete_url", overlay)])}'

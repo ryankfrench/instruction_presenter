@@ -28,6 +28,10 @@
         <dd class="col-sm-9 text-break">
             <button type="button" class="btn btn-link p-0 align-baseline text-break text-start" style="font-size: inherit;" id="subject-join-url" data-bs-toggle="tooltip" data-bs-placement="top" title="Click to copy" data-copy="{{ request.scheme }}://{{ request.get_host }}{{ status.subject_join_path }}">{{ request.scheme }}://{{ request.get_host }}{{ status.subject_join_path }}</button>
         </dd>
+        <dt class="col-sm-3">Subject id URL</dt>
+        <dd class="col-sm-9 text-break">
+            <button type="button" class="btn btn-link p-0 align-baseline text-break text-start" style="font-size: inherit;" id="subject-id-url" data-bs-toggle="tooltip" data-bs-placement="top" title="Click to copy" data-copy="{{ request.scheme }}://{{ request.get_host }}{{ status.subject_id_path }}">{{ request.scheme }}://{{ request.get_host }}{{ status.subject_id_path }}</button>
+        </dd>
         <dt class="col-sm-3">Subject completion URL</dt>
         <dd class="col-sm-9 text-break" id="complete-url">{{ status.complete_url|default:"—" }}</dd>
         <dt class="col-sm-3">Staff completion URL</dt>
@@ -198,20 +202,24 @@
 
     connectStatusSocket();
 
-    const joinUrlButton = document.getElementById("subject-join-url");
-    const joinUrlTooltip = new bootstrap.Tooltip(joinUrlButton);
-    joinUrlButton.addEventListener("click", async function() {
-        const value = joinUrlButton.dataset.copy || "";
-        try {
-            await navigator.clipboard.writeText(value);
-            joinUrlTooltip.setContent({ ".tooltip-inner": "Copied" });
-            setTimeout(function() {
-                joinUrlTooltip.setContent({ ".tooltip-inner": "Click to copy" });
-            }, 1200);
-        } catch (err) {
-            console.error("Copy failed", err);
-        }
-    });
+    function bindCopyButton(button) {
+        const tooltip = new bootstrap.Tooltip(button);
+        button.addEventListener("click", async function() {
+            const value = button.dataset.copy || "";
+            try {
+                await navigator.clipboard.writeText(value);
+                tooltip.setContent({ ".tooltip-inner": "Copied" });
+                setTimeout(function() {
+                    tooltip.setContent({ ".tooltip-inner": "Click to copy" });
+                }, 1200);
+            } catch (err) {
+                console.error("Copy failed", err);
+            }
+        });
+    }
+
+    bindCopyButton(document.getElementById("subject-join-url"));
+    bindCopyButton(document.getElementById("subject-id-url"));
 
     document.getElementById("reset-btn").addEventListener("click", function() {
         if (socket && socket.readyState === WebSocket.OPEN) {

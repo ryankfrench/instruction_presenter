@@ -1,6 +1,6 @@
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import Mock, patch
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from asgiref.sync import async_to_sync
 from channels.db import database_sync_to_async
@@ -81,6 +81,9 @@ class StaffIndexTests(TestCase):
         self.assertIsNotNone(stored)
         self.assertEqual(stored.files, ('page001.pdf', 'page002.pdf'))
         self.assertContains(follow, '{player_key}')
+        self.assertContains(follow, '{id}')
+        self.assertContains(follow, f'/instructions/{created}/subject/{{id}}/')
+        self.assertContains(follow, 'Copy subject id')
         self.assertContains(follow, 'complete_url=https%3A%2F%2Flocalhost%2Fdone')
         self.assertContains(follow, 'Copy join link')
         self.assertContains(follow, f'/instructions/{created}/subject/?')
@@ -100,8 +103,10 @@ class StaffIndexTests(TestCase):
         self.assertContains(status, 'Morning deck')
         self.assertContains(status, 'page001.pdf')
         self.assertContains(status, 'Subject join URL')
+        self.assertContains(status, 'Subject id URL')
         self.assertContains(status, 'Click to copy')
         self.assertContains(status, f'/instructions/{created}/subject/?')
+        self.assertContains(status, f'/instructions/{created}/subject/{{id}}/')
         presenter_path = reverse('instruction_presenter:staff_home', args=[created])
         self.assertContains(status, 'Open presenter')
         self.assertContains(
@@ -211,6 +216,108 @@ class StaffIndexTests(TestCase):
             reverse('instruction_presenter:subject_join', args=[uuid4()])
         )
         self.assertEqual(missing.status_code, 400)
+
+    def test_subject_id_resolves_to_stable_player_key(self):
+        session_id = uuid4()
+        set_cached_manifest(
+            str(session_id),
+            InstructionManifest(
+                base_url='https://localhost/static/deck/',
+                files=('page001.pdf',),
+                complete_url='',
+                staff_complete_url=None,
+            ),
+        )
+        short = reverse('instruction_presenter:subject_by_id', args=[session_id, 1])
+        explicit = reverse(
+            'instruction_presenter:subject_by_id_path', args=[session_id, 1]
+        )
+        other = reverse('instruction_presenter:subject_by_id', args=[session_id, 2])
+        unused = reverse('instruction_presenter:subject_by_id', args=[session_id, 4])
+        first = self.client.get(short)
+        again = self.client.get(short)
+        via_id = self.client.get(explicit)
+        second = self.client.get(other)
+        fourth = self.client.get(unused)
+        expected = str(uuid5(session_id, 'subject:1'))
+        self.assertEqual(first.status_code, 302)
+        self.assertEqual(_player_key_from_subject_path(first.url), expected)
+        self.assertEqual(_player_key_from_subject_path(again.url), expected)
+        self.assertEqual(_player_key_from_subject_path(via_id.url), expected)
+        self.assertEqual(
+            _player_key_from_subject_path(second.url),
+            str(uuid5(session_id, 'subject:2')),
+        )
+        self.assertEqual(
+            _player_key_from_subject_path(fourth.url),
+            str(uuid5(session_id, 'subject:4')),
+        )
+        self.assertNotEqual(
+            _player_key_from_subject_path(second.url),
+            expected,
+        )
+        followed = self.client.get(first.url)
+        self.assertEqual(followed.status_code, 200)
+        self.assertContains(followed, 'Page 1')
+        self.assertContains(followed, expected)
+
+    def test_subject_id_preserves_complete_url(self):
+        session_id = uuid4()
+        set_cached_manifest(
+            str(session_id),
+            InstructionManifest(
+                base_url='https://localhost/static/deck/',
+                files=('page001.pdf',),
+                complete_url='https://localhost/session-done',
+                staff_complete_url=None,
+            ),
+        )
+        response = self.client.get(
+            reverse('instruction_presenter:subject_by_id', args=[session_id, 3]),
+            {'complete_url': 'https://localhost/done'},
+        )
+        self.assertEqual(response.status_code, 302)
+        query = parse_qs(urlsplit(response.url).query)
+        self.assertEqual(query['complete_url'], ['https://localhost/done'])
+        self.assertEqual(
+            _player_key_from_subject_path(response.url),
+            str(uuid5(session_id, 'subject:3')),
+        )
+        followed = self.client.get(response.url)
+        self.assertEqual(followed.status_code, 200)
+
+    def test_subject_id_rejects_invalid_ids_and_unknown_sessions(self):
+        session_id = uuid4()
+        set_cached_manifest(
+            str(session_id),
+            InstructionManifest(
+                base_url='https://localhost/static/deck/',
+                files=('page001.pdf',),
+                complete_url='',
+                staff_complete_url=None,
+            ),
+        )
+        rejected = self.client.get(
+            reverse('instruction_presenter:subject_by_id', args=[session_id, 1]),
+            {'base_url': 'https://localhost/static/deck/'},
+        )
+        self.assertEqual(rejected.status_code, 400)
+        zero = self.client.get(
+            reverse('instruction_presenter:subject_by_id', args=[session_id, 0])
+        )
+        negative = self.client.get(
+            reverse('instruction_presenter:subject_by_id', args=[session_id, -1])
+        )
+        self.assertEqual(zero.status_code, 400)
+        self.assertEqual(negative.status_code, 400)
+        missing = self.client.get(
+            reverse('instruction_presenter:subject_by_id', args=[uuid4(), 1])
+        )
+        self.assertEqual(missing.status_code, 400)
+        missing_alt = self.client.get(
+            reverse('instruction_presenter:subject_by_id_path', args=[uuid4(), 1])
+        )
+        self.assertEqual(missing_alt.status_code, 400)
 
     def test_status_page_links_connected_subject_instructions(self):
         session_id = uuid4()
