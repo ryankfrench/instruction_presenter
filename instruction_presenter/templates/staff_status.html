@@ -43,6 +43,7 @@
     </dl>
 
     <div class="d-flex flex-wrap gap-2 mb-4">
+        <a class="btn btn-primary" id="open-presenter" href="{% url 'instruction_presenter:staff_home' status.session_id %}" target="_blank" rel="noopener">Open presenter</a>
         <button type="button" class="btn btn-warning" id="reset-btn">Reset instructions</button>
         <button type="button" class="btn btn-outline-danger" id="close-all-btn"{% if not status.subjects %} disabled{% endif %}>Close all subject tabs</button>
     </div>

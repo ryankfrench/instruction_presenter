@@ -102,6 +102,14 @@ class StaffIndexTests(TestCase):
         self.assertContains(status, 'Subject join URL')
         self.assertContains(status, 'Click to copy')
         self.assertContains(status, f'/instructions/{created}/subject/?')
+        presenter_path = reverse('instruction_presenter:staff_home', args=[created])
+        self.assertContains(status, 'Open presenter')
+        self.assertContains(
+            status,
+            f'href="{presenter_path}"',
+        )
+        body = status.content.decode()
+        self.assertLess(body.index('Open presenter'), body.index('Reset instructions'))
 
     def test_rejects_disallowed_completion_url(self):
         self.client.login(username='staffer', password='secret-pass')
