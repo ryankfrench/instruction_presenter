@@ -21,6 +21,7 @@ class InstructionSession(models.Model):
     media_playing = models.BooleanField(default=False)
     media_position = models.FloatField(default=0)
     media_anchor = models.FloatField(null=True, blank=True)
+    play_timestamps = models.JSONField(default=list)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

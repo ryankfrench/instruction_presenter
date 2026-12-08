@@ -200,8 +200,27 @@ html, body {
         socket.send(JSON.stringify({ action: 'next_page' }));
     });
 
+    function localPlayTimestamp() {
+        const now = new Date();
+        const pad = function(value, width) {
+            return String(value).padStart(width, '0');
+        };
+        return (
+            pad(now.getFullYear(), 4) + '-' +
+            pad(now.getMonth() + 1, 2) + '-' +
+            pad(now.getDate(), 2) + ' ' +
+            pad(now.getHours(), 2) + ':' +
+            pad(now.getMinutes(), 2) + ':' +
+            pad(now.getSeconds(), 2) + '.' +
+            pad(now.getMilliseconds(), 3)
+        );
+    }
+
     document.getElementById('play-btn').addEventListener('click', function() {
-        socket.send(JSON.stringify({ action: 'play_media' }));
+        socket.send(JSON.stringify({
+            action: 'play_media',
+            pressed_at: localPlayTimestamp(),
+        }));
     });
 
     document.getElementById('pause-btn').addEventListener('click', function() {

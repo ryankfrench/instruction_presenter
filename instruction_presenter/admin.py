@@ -11,7 +11,7 @@ class SubjectCompletionInline(admin.TabularInline):
 @admin.register(InstructionSession)
 class InstructionSessionAdmin(admin.ModelAdmin):
     list_display = ('id', 'name', 'current_page', 'base_url', 'created_at', 'updated_at')
-    readonly_fields = ('created_at', 'updated_at')
+    readonly_fields = ('created_at', 'updated_at', 'play_timestamps')
     inlines = [SubjectCompletionInline]
 
 
