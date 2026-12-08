@@ -1,5 +1,19 @@
 {% extends "instruction_base.html" %}
 
+{% block head %}
+<style>
+#play-timestamps-panel .card {
+    max-height: calc(100vh - 5.5rem);
+    display: flex;
+    flex-direction: column;
+}
+#play-timestamps-panel .card-body {
+    overflow-y: auto;
+    min-height: 0;
+}
+</style>
+{% endblock %}
+
 {% block content %}
 <div id="status-ended" class="alert alert-warning" hidden role="status">
     This instruction session has ended.
@@ -10,6 +24,9 @@
         <h1 class="h3 mb-0">Session status</h1>
         <a href="{% url 'instruction_presenter:staff_index' %}">All sessions</a>
     </div>
+
+    <div class="row">
+    <div class="col-12{% if status.has_video %} col-lg-8{% endif %}" id="status-main">
 
     <p id="video-autoplay-note" class="alert alert-info" role="note"{% if not status.has_video %} hidden{% endif %}>Launch clients using Chrome with flag <code>--autoplay-policy=no-user-gesture-required</code></p>
 
@@ -91,6 +108,23 @@
             </tbody>
         </table>
     </div>
+    </div>
+
+    <div class="col-lg-4" id="play-timestamps-panel"{% if not status.has_video %} hidden{% endif %}>
+        <div class="card">
+            <div class="card-header">Play timestamps</div>
+            <div class="card-body">
+                <ul id="play-timestamps" class="mb-0">
+                    {% for stamp in status.play_timestamps reversed %}
+                    <li>{{ stamp }}</li>
+                    {% empty %}
+                    <li class="text-muted">No play presses yet.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+    </div>
 </div>
 {% endblock %}
 
@@ -114,6 +148,7 @@
         document.getElementById("complete-url").textContent = textOrDash(data.complete_url);
         document.getElementById("staff-complete-url").textContent = textOrDash(data.staff_complete_url);
         document.getElementById("video-autoplay-note").hidden = !data.has_video;
+        renderPlayTimestamps(data);
 
         const fileList = document.getElementById("file-list");
         fileList.replaceChildren();
@@ -172,6 +207,30 @@
             });
         }
         document.getElementById("close-all-btn").disabled = subjects.length === 0;
+    }
+
+    function renderPlayTimestamps(data) {
+        const panel = document.getElementById("play-timestamps-panel");
+        const main = document.getElementById("status-main");
+        const showPanel = Boolean(data.has_video);
+        panel.hidden = !showPanel;
+        main.classList.toggle("col-lg-8", showPanel);
+
+        const list = document.getElementById("play-timestamps");
+        list.replaceChildren();
+        const stamps = (data.play_timestamps || []).slice().reverse();
+        if (stamps.length === 0) {
+            const item = document.createElement("li");
+            item.className = "text-muted";
+            item.textContent = "No play presses yet.";
+            list.appendChild(item);
+            return;
+        }
+        stamps.forEach(function(stamp) {
+            const item = document.createElement("li");
+            item.textContent = stamp;
+            list.appendChild(item);
+        });
     }
 
     function showEnded() {

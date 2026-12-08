@@ -74,8 +74,9 @@ class StaffStatusConsumer(AsyncWebsocketConsumer):
         return
 
     async def media_command(self, event):
-        """Play and pause commands are for presenter and subject screens."""
-        return
+        """Refresh the status page when a play press is recorded."""
+        if event.get('command') == 'play':
+            await self.send_snapshot()
 
     async def video_enabled(self, event):
         """Ready counts are delivered to the presenter."""

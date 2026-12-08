@@ -95,13 +95,16 @@ def index_rows() -> list[dict]:
     return rows
 
 
-def _session_name(session_id: str) -> str:
+def _session_name_and_play_timestamps(session_id: str) -> tuple[str, list]:
     from instruction_presenter.models import InstructionSession
 
     try:
-        return InstructionSession.objects.values_list('name', flat=True).get(pk=session_id)
+        name, stamps = InstructionSession.objects.values_list(
+            'name', 'play_timestamps'
+        ).get(pk=session_id)
     except InstructionSession.DoesNotExist:
-        return ''
+        return '', []
+    return name, list(stamps or [])
 
 
 def build_status_payload(session_id: str) -> dict | None:
@@ -126,9 +129,11 @@ def build_status_payload(session_id: str) -> dict | None:
             }
         )
     current_file = manifest.files[page - 1]
+    name, play_timestamps = _session_name_and_play_timestamps(session_id)
     return {
         'session_id': session_id,
-        'name': _session_name(session_id),
+        'name': name,
+        'play_timestamps': play_timestamps,
         'current_page': page,
         'total_pages': manifest.total_pages,
         'current_file': current_file,
