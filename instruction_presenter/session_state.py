@@ -6,6 +6,7 @@ is connection-scoped and stays in this process.
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from collections import defaultdict
@@ -18,6 +19,8 @@ from django.utils import timezone
 
 # Clients wait this long after server_time so a broadcast can reach them before start.
 PLAY_LEAD_SECONDS = 0.4
+
+_PLAY_TIMESTAMP = re.compile(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$')
 
 _lock = threading.Lock()
 _subjects: dict[str, dict[str, 'SubjectLink']] = defaultdict(dict)
@@ -46,7 +49,11 @@ def _clock_from_session(session) -> MediaClock | None:
     )
 
 
-def _write_clock(session, clock: MediaClock | None) -> None:
+def _write_clock(
+    session,
+    clock: MediaClock | None,
+    extra_fields: list[str] | None = None,
+) -> None:
     if clock is None:
         session.media_playing = False
         session.media_position = 0
@@ -55,14 +62,23 @@ def _write_clock(session, clock: MediaClock | None) -> None:
         session.media_playing = clock.playing
         session.media_position = clock.position
         session.media_anchor = clock.anchor_server_time
-    session.save(
-        update_fields=[
-            'media_playing',
-            'media_position',
-            'media_anchor',
-            'updated_at',
-        ]
-    )
+    update_fields = [
+        'media_playing',
+        'media_position',
+        'media_anchor',
+        'updated_at',
+    ]
+    if extra_fields:
+        update_fields.extend(extra_fields)
+    session.save(update_fields=update_fields)
+
+
+def _remember_play_press(session, pressed_at: str | None) -> bool:
+    """Append a presenter-local play timestamp. Returns whether the list changed."""
+    if not isinstance(pressed_at, str) or _PLAY_TIMESTAMP.fullmatch(pressed_at) is None:
+        return False
+    session.play_timestamps = [*list(session.play_timestamps or []), pressed_at]
+    return True
 
 
 @dataclass(frozen=True)
@@ -258,7 +274,11 @@ def get_media_clock(session_id: str) -> MediaClock | None:
     return _clock_from_session(session)
 
 
-def begin_playback(session_id: str, now: float | None = None) -> dict:
+def begin_playback(
+    session_id: str,
+    now: float | None = None,
+    pressed_at: str | None = None,
+) -> dict:
     """Arm a shared play. Position is the media time clients should show at play_at."""
     from instruction_presenter.models import InstructionSession
 
@@ -273,6 +293,9 @@ def begin_playback(session_id: str, now: float | None = None) -> dict:
             position = _media_position_at(clock, play_at)
         else:
             position = max(0.0, clock.position)
+        extra_fields = []
+        if _remember_play_press(session, pressed_at):
+            extra_fields.append('play_timestamps')
         _write_clock(
             session,
             MediaClock(
@@ -280,6 +303,7 @@ def begin_playback(session_id: str, now: float | None = None) -> dict:
                 position=position,
                 anchor_server_time=play_at,
             ),
+            extra_fields=extra_fields,
         )
     return {
         'type': 'media_command',

@@ -65,7 +65,7 @@
             <div class="card-body">
                 {% if created_session %}
                 <div class="alert alert-success" role="status">
-                    <p class="mb-2"><strong>Session created: {{ created_session.name }}.</strong> Share the presenter link to open the controller directly. Replace <code>{player_key}</code> in the subject link, or share the subject join link so each visit gets its own player key.</p>
+                    <p class="mb-2"><strong>Session created: {{ created_session.name }}.</strong> Share the presenter link to open the controller directly. Replace <code>{player_key}</code> in the subject link, replace <code>{id}</code> with the subject number (index + 1), or share the subject join link so each visit gets its own player key.</p>
                     <div class="mb-2">
                         <div class="form-label">Presenter</div>
                         <div class="input-group">
@@ -78,6 +78,13 @@
                         <div class="input-group">
                             <input type="text" class="form-control" readonly value="{{ created_session.subject_pattern_url }}">
                             <button type="button" class="btn btn-outline-secondary copy-btn" data-copy="{{ created_session.subject_pattern_url }}">Copy</button>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <div class="form-label">Subject id</div>
+                        <div class="input-group">
+                            <input type="text" class="form-control" readonly value="{{ created_session.subject_id_pattern_url }}">
+                            <button type="button" class="btn btn-outline-secondary copy-btn" data-copy="{{ created_session.subject_id_pattern_url }}">Copy</button>
                         </div>
                     </div>
                     <div>
@@ -165,6 +172,9 @@
                                             </li>
                                             <li>
                                                 <button type="button" class="dropdown-item copy-btn" data-copy="{{ session.subject_pattern_url }}">Copy subject</button>
+                                            </li>
+                                            <li>
+                                                <button type="button" class="dropdown-item copy-btn" data-copy="{{ session.subject_id_pattern_url }}">Copy subject id</button>
                                             </li>
                                             <li>
                                                 <button type="button" class="dropdown-item copy-btn" data-copy="{{ session.subject_join_url }}">Copy join link</button>

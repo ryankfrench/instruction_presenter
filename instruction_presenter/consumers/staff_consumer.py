@@ -40,7 +40,7 @@ class StaffConsumer(AsyncWebsocketConsumer):
         elif action == 'next_page':
             await self.next_page()
         elif action == 'play_media':
-            await self.play_media()
+            await self.play_media(data.get('pressed_at'))
         elif action == 'pause_media':
             await self.pause_media()
         elif action == 'end_instructions':
@@ -98,10 +98,13 @@ class StaffConsumer(AsyncWebsocketConsumer):
         page = min(max(page, 1), manifest.total_pages)
         return manifest.media_kind_for_page(page) == 'video'
 
-    async def play_media(self):
+    async def play_media(self, pressed_at=None):
         if not await self.current_page_is_video():
             return
-        payload = await database_sync_to_async(begin_playback)(self.session_id)
+        payload = await database_sync_to_async(begin_playback)(
+            self.session_id,
+            pressed_at=pressed_at,
+        )
         await self.broadcast_media(payload)
 
     async def pause_media(self):

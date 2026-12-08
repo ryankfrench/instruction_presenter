@@ -1,6 +1,6 @@
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import Mock, patch
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from asgiref.sync import async_to_sync
 from channels.db import database_sync_to_async
@@ -30,12 +30,22 @@ from instruction_presenter.session_state import (
     pause_playback,
     register_subject,
     registered_sessions,
+    reset_page,
+    reset_session_for_reuse,
     set_current_page,
     unregister_subject,
 )
 from instruction_presenter.staff_sessions import index_rows
 
 _ws_application = URLRouter(websocket_urlpatterns)
+
+
+def _play_timestamps(session_id: str) -> list:
+    return list(
+        InstructionSession.objects.values_list('play_timestamps', flat=True).get(
+            pk=session_id
+        )
+    )
 
 
 def _player_key_from_subject_path(url: str) -> str:
@@ -81,6 +91,9 @@ class StaffIndexTests(TestCase):
         self.assertIsNotNone(stored)
         self.assertEqual(stored.files, ('page001.pdf', 'page002.pdf'))
         self.assertContains(follow, '{player_key}')
+        self.assertContains(follow, '{id}')
+        self.assertContains(follow, f'/instructions/{created}/subject/{{id}}/')
+        self.assertContains(follow, 'Copy subject id')
         self.assertContains(follow, 'complete_url=https%3A%2F%2Flocalhost%2Fdone')
         self.assertContains(follow, 'Copy join link')
         self.assertContains(follow, f'/instructions/{created}/subject/?')
@@ -100,8 +113,19 @@ class StaffIndexTests(TestCase):
         self.assertContains(status, 'Morning deck')
         self.assertContains(status, 'page001.pdf')
         self.assertContains(status, 'Subject join URL')
+        self.assertContains(status, 'Subject id URL')
         self.assertContains(status, 'Click to copy')
         self.assertContains(status, f'/instructions/{created}/subject/?')
+        self.assertContains(status, f'/instructions/{created}/subject/{{id}}/')
+        presenter_path = reverse('instruction_presenter:staff_home', args=[created])
+        self.assertContains(status, 'Open presenter')
+        self.assertContains(status, 'id="play-timestamps-panel" hidden')
+        self.assertContains(
+            status,
+            f'href="{presenter_path}"',
+        )
+        body = status.content.decode()
+        self.assertLess(body.index('Open presenter'), body.index('Reset instructions'))
 
     def test_rejects_disallowed_completion_url(self):
         self.client.login(username='staffer', password='secret-pass')
@@ -204,6 +228,108 @@ class StaffIndexTests(TestCase):
         )
         self.assertEqual(missing.status_code, 400)
 
+    def test_subject_id_resolves_to_stable_player_key(self):
+        session_id = uuid4()
+        set_cached_manifest(
+            str(session_id),
+            InstructionManifest(
+                base_url='https://localhost/static/deck/',
+                files=('page001.pdf',),
+                complete_url='',
+                staff_complete_url=None,
+            ),
+        )
+        short = reverse('instruction_presenter:subject_by_id', args=[session_id, 1])
+        explicit = reverse(
+            'instruction_presenter:subject_by_id_path', args=[session_id, 1]
+        )
+        other = reverse('instruction_presenter:subject_by_id', args=[session_id, 2])
+        unused = reverse('instruction_presenter:subject_by_id', args=[session_id, 4])
+        first = self.client.get(short)
+        again = self.client.get(short)
+        via_id = self.client.get(explicit)
+        second = self.client.get(other)
+        fourth = self.client.get(unused)
+        expected = str(uuid5(session_id, 'subject:1'))
+        self.assertEqual(first.status_code, 302)
+        self.assertEqual(_player_key_from_subject_path(first.url), expected)
+        self.assertEqual(_player_key_from_subject_path(again.url), expected)
+        self.assertEqual(_player_key_from_subject_path(via_id.url), expected)
+        self.assertEqual(
+            _player_key_from_subject_path(second.url),
+            str(uuid5(session_id, 'subject:2')),
+        )
+        self.assertEqual(
+            _player_key_from_subject_path(fourth.url),
+            str(uuid5(session_id, 'subject:4')),
+        )
+        self.assertNotEqual(
+            _player_key_from_subject_path(second.url),
+            expected,
+        )
+        followed = self.client.get(first.url)
+        self.assertEqual(followed.status_code, 200)
+        self.assertContains(followed, 'Page 1')
+        self.assertContains(followed, expected)
+
+    def test_subject_id_preserves_complete_url(self):
+        session_id = uuid4()
+        set_cached_manifest(
+            str(session_id),
+            InstructionManifest(
+                base_url='https://localhost/static/deck/',
+                files=('page001.pdf',),
+                complete_url='https://localhost/session-done',
+                staff_complete_url=None,
+            ),
+        )
+        response = self.client.get(
+            reverse('instruction_presenter:subject_by_id', args=[session_id, 3]),
+            {'complete_url': 'https://localhost/done'},
+        )
+        self.assertEqual(response.status_code, 302)
+        query = parse_qs(urlsplit(response.url).query)
+        self.assertEqual(query['complete_url'], ['https://localhost/done'])
+        self.assertEqual(
+            _player_key_from_subject_path(response.url),
+            str(uuid5(session_id, 'subject:3')),
+        )
+        followed = self.client.get(response.url)
+        self.assertEqual(followed.status_code, 200)
+
+    def test_subject_id_rejects_invalid_ids_and_unknown_sessions(self):
+        session_id = uuid4()
+        set_cached_manifest(
+            str(session_id),
+            InstructionManifest(
+                base_url='https://localhost/static/deck/',
+                files=('page001.pdf',),
+                complete_url='',
+                staff_complete_url=None,
+            ),
+        )
+        rejected = self.client.get(
+            reverse('instruction_presenter:subject_by_id', args=[session_id, 1]),
+            {'base_url': 'https://localhost/static/deck/'},
+        )
+        self.assertEqual(rejected.status_code, 400)
+        zero = self.client.get(
+            reverse('instruction_presenter:subject_by_id', args=[session_id, 0])
+        )
+        negative = self.client.get(
+            reverse('instruction_presenter:subject_by_id', args=[session_id, -1])
+        )
+        self.assertEqual(zero.status_code, 400)
+        self.assertEqual(negative.status_code, 400)
+        missing = self.client.get(
+            reverse('instruction_presenter:subject_by_id', args=[uuid4(), 1])
+        )
+        self.assertEqual(missing.status_code, 400)
+        missing_alt = self.client.get(
+            reverse('instruction_presenter:subject_by_id_path', args=[uuid4(), 1])
+        )
+        self.assertEqual(missing_alt.status_code, 400)
+
     def test_status_page_links_connected_subject_instructions(self):
         session_id = uuid4()
         player_key = uuid4()
@@ -226,6 +352,38 @@ class StaffIndexTests(TestCase):
         )
         self.assertContains(response, 'Instructions URL')
         self.assertContains(response, instructions_url)
+        self.assertContains(response, 'id="play-timestamps-panel" hidden')
+
+    def test_status_page_lists_play_timestamps_for_video(self):
+        session_id = uuid4()
+        set_cached_manifest(
+            str(session_id),
+            InstructionManifest(
+                base_url='https://localhost/static/deck/',
+                files=('intro.mp4', 'page002.pdf'),
+                complete_url='',
+                staff_complete_url=None,
+            ),
+        )
+        begin_playback(
+            str(session_id),
+            pressed_at='2026-12-07 14:31:05.123',
+        )
+        begin_playback(
+            str(session_id),
+            pressed_at='2026-12-07 14:32:06.456',
+        )
+        response = self.client.get(
+            reverse('instruction_presenter:staff_status', args=[session_id])
+        )
+        self.assertContains(response, 'Play timestamps')
+        self.assertContains(response, 'overflow-y: auto')
+        body = response.content.decode()
+        self.assertLess(
+            body.index('2026-12-07 14:32:06.456'),
+            body.index('2026-12-07 14:31:05.123'),
+        )
+        self.assertNotContains(response, 'id="play-timestamps-panel" hidden')
 
     def test_direct_presenter_link_registers_session(self):
         session_id = uuid4()
@@ -460,6 +618,50 @@ class MediaClockTests(TestCase):
         adjust_page(self.session_id, 1, 2)
         self.assertIsNone(get_media_clock(self.session_id))
 
+    def test_play_timestamps_append_in_order(self):
+        begin_playback(
+            self.session_id,
+            now=1000.0,
+            pressed_at='2026-12-07 14:31:05.123',
+        )
+        begin_playback(
+            self.session_id,
+            now=1010.0,
+            pressed_at='2026-12-07 14:32:06.456',
+        )
+        session = InstructionSession.objects.get(pk=self.session_id)
+        self.assertEqual(
+            session.play_timestamps,
+            ['2026-12-07 14:31:05.123', '2026-12-07 14:32:06.456'],
+        )
+
+    def test_malformed_pressed_at_does_not_append(self):
+        payload = begin_playback(self.session_id, now=1000.0, pressed_at='not-a-time')
+        self.assertEqual(payload['command'], 'play')
+        begin_playback(self.session_id, now=1010.0)
+        session = InstructionSession.objects.get(pk=self.session_id)
+        self.assertEqual(session.play_timestamps, [])
+
+    def test_resets_keep_play_timestamps(self):
+        begin_playback(
+            self.session_id,
+            now=1000.0,
+            pressed_at='2026-12-07 14:31:05.123',
+        )
+        set_current_page(self.session_id, 2)
+        reset_page(self.session_id)
+        session = InstructionSession.objects.get(pk=self.session_id)
+        self.assertEqual(session.current_page, 1)
+        self.assertIsNone(get_media_clock(self.session_id))
+        self.assertEqual(session.play_timestamps, ['2026-12-07 14:31:05.123'])
+
+        begin_playback(self.session_id, now=1020.0)
+        reset_session_for_reuse(self.session_id)
+        session.refresh_from_db()
+        self.assertEqual(session.current_page, 1)
+        self.assertIsNone(get_media_clock(self.session_id))
+        self.assertEqual(session.play_timestamps, ['2026-12-07 14:31:05.123'])
+
 
 class SessionRegistryTests(TestCase):
     def setUp(self):
@@ -631,7 +833,10 @@ class VideoSyncSocketTests(TestCase):
         self.assertEqual(ready['enabled'], 0)
         self.assertEqual(ready['total'], 1)
 
-        await staff.send_json_to({'action': 'play_media'})
+        await staff.send_json_to({
+            'action': 'play_media',
+            'pressed_at': '2026-12-07 14:31:05.123',
+        })
         staff_play = await staff.receive_json_from()
         subject_play = await subject.receive_json_from()
         self.assertEqual(staff_play['type'], 'media_command')
@@ -643,7 +848,12 @@ class VideoSyncSocketTests(TestCase):
             PLAY_LEAD_SECONDS,
             places=5,
         )
-        self.assertTrue(await status.receive_nothing(timeout=0.1))
+        play_snapshot = await status.receive_json_from()
+        self.assertEqual(play_snapshot['type'], 'snapshot')
+        self.assertEqual(
+            play_snapshot['play_timestamps'],
+            ['2026-12-07 14:31:05.123'],
+        )
 
         await subject.disconnect()
         left = await staff.receive_json_from()
@@ -679,6 +889,10 @@ class VideoSyncSocketTests(TestCase):
         self.assertEqual(
             await database_sync_to_async(get_current_page_sync)(self.session_id),
             2,
+        )
+        self.assertEqual(
+            await database_sync_to_async(_play_timestamps)(self.session_id),
+            ['2026-12-07 14:31:05.123'],
         )
 
         await status.disconnect()
