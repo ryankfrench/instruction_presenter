@@ -77,7 +77,10 @@ def _remember_play_press(session, pressed_at: str | None) -> bool:
     """Append a presenter-local play timestamp. Returns whether the list changed."""
     if not isinstance(pressed_at, str) or _PLAY_TIMESTAMP.fullmatch(pressed_at) is None:
         return False
-    session.play_timestamps = [*list(session.play_timestamps or []), pressed_at]
+    session.play_timestamps = [
+        *list(session.play_timestamps or []),
+        {'pressed_at': pressed_at, 'page': session.current_page},
+    ]
     return True
 
 

@@ -116,7 +116,7 @@
             <div class="card-body">
                 <ul id="play-timestamps" class="mb-0">
                     {% for stamp in status.play_timestamps reversed %}
-                    <li>{{ stamp }}</li>
+                    <li>{% if stamp.page %}Page {{ stamp.page }} — {% endif %}{{ stamp.pressed_at }}</li>
                     {% empty %}
                     <li class="text-muted">No play presses yet.</li>
                     {% endfor %}
@@ -228,7 +228,8 @@
         }
         stamps.forEach(function(stamp) {
             const item = document.createElement("li");
-            item.textContent = stamp;
+            const when = stamp && stamp.pressed_at ? stamp.pressed_at : String(stamp || "");
+            item.textContent = stamp && stamp.page ? "Page " + stamp.page + " — " + when : when;
             list.appendChild(item);
         });
     }

@@ -104,7 +104,29 @@ def _session_name_and_play_timestamps(session_id: str) -> tuple[str, list]:
         ).get(pk=session_id)
     except InstructionSession.DoesNotExist:
         return '', []
-    return name, list(stamps or [])
+    return name, _play_press_rows(stamps)
+
+
+def _play_press_rows(stamps) -> list[dict]:
+    """Status rows for stored play presses, including timestamp-only history."""
+    rows = []
+    for stamp in stamps or []:
+        if isinstance(stamp, str):
+            rows.append({'pressed_at': stamp, 'page': None})
+            continue
+        if not isinstance(stamp, dict):
+            continue
+        pressed_at = stamp.get('pressed_at')
+        if not isinstance(pressed_at, str) or not pressed_at:
+            continue
+        page = stamp.get('page')
+        rows.append(
+            {
+                'pressed_at': pressed_at,
+                'page': page if isinstance(page, int) and page > 0 else None,
+            }
+        )
+    return rows
 
 
 def build_status_payload(session_id: str) -> dict | None:
